@@ -1,0 +1,65 @@
+#include "include.h"
+
+static void _print_err_message(int err_code){
+    switch(err_code){
+    case ERR_NOT_OPEN:
+        printf("file not opened\n");
+        break;
+    case ERR_POS:
+        printf("error position file\n");
+        break;
+    case ERR_ALLOC:
+        printf("error allocation memory\n");
+        break;
+    case ERR_READ:
+        printf("error of size file\n");
+        break;
+    case ERR_SIZE:
+        printf("error of size file\n");
+        break;
+    }
+}
+
+static void* cleanup(FILE* file, void* buffer, size_t* out_size, int err_code){
+    if(file) fclose(file);
+    if(buffer) free(buffer);
+    if(out_size) *out_size = 0;
+    _print_err_message(err_code);
+    return NULL;
+}
+
+void* read_file(const char* filename, size_t* out_size){
+    if(!out_size)
+        return NULL;
+    FILE* file = fopen(filename, "rb");
+    if(!file)
+        return cleanup(file, NULL, out_size, ERR_NOT_OPEN);
+    if(_fseeki64(file, 0, SEEK_END) != 0)
+        return cleanup(file, NULL, out_size, ERR_POS);
+
+    __int64 file_size = _ftelli64(file);
+
+    if(file_size < 0)
+        return cleanup(file, NULL, out_size, ERR_POS);
+
+    _fseeki64(file, 0, SEEK_SET);
+
+    if(file_size > SIZE_MAX)
+        return cleanup(file, NULL, out_size, ERR_SIZE);
+
+    void* buffer;
+    size_t buffer_size = (size_t)file_size;
+    buffer = (buffer_size == 0) ? malloc(1) : malloc(buffer_size);
+
+    if(!buffer)
+        return cleanup(file, NULL, out_size, ERR_ALLOC);
+
+    size_t read_size = fread(buffer, 1, buffer_size, file);
+
+    if(read_size != buffer_size)
+        return cleanup(file, buffer, out_size, ERR_READ);
+
+    fclose(file);
+    *out_size = buffer_size;
+    return buffer;
+}
