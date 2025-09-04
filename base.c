@@ -63,3 +63,15 @@ void* read_file(const char* filename, size_t* out_size){
     *out_size = buffer_size;
     return buffer;
 }
+
+PIMAGE_DOS_HEADER get_dos_header(void* file_ptr, size_t* file_size, LONG* e_lfanew){
+	if (!file_ptr || !file_size || !e_lfanew)
+		return NULL;
+	if (*file_size < sizeof(IMAGE_DOS_HEADER))
+		return NULL;
+	PIMAGE_DOS_HEADER dos_header = (PIMAGE_DOS_HEADER)file_ptr;
+	if (dos_header->e_magic != IMAGE_DOS_SIGNATURE)
+		return NULL;
+	*e_lfanew = dos_header->e_lfanew;
+	return dos_header;
+}
