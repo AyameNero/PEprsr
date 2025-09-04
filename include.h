@@ -18,5 +18,7 @@ enum error_code{
 };
 
 void* read_file(const char* filename, size_t* out_size);
+PIMAGE_DOS_HEADER get_dos_header(void* file_ptr, size_t* file_size, LONG* e_lfanew);
 
 #endif // INCLUDE_PE_PRSR
+
