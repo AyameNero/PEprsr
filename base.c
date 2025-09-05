@@ -75,3 +75,17 @@ PIMAGE_DOS_HEADER get_dos_header(void* file_ptr, size_t* file_size, LONG* e_lfan
 	*e_lfanew = dos_header->e_lfanew;
 	return dos_header;
 }
+
+PIMAGE_FILE_HEADER get_coff_header(void* file_ptr, size_t* file_size, LONG* e_lfanew){
+    if(!file_ptr || !file_size || !e_lfanew)
+        return NULL;
+    if(*e_lfanew < 0 || ((size_t)*e_lfanew) + sizeof(DWORD) > *file_size)
+        return NULL;
+    DWORD* pe_sign = (DWORD*)((BYTE*)file_ptr + *e_lfanew);
+    if(*pe_sign != IMAGE_NT_SIGNATURE)
+        return NULL;
+    PIMAGE_FILE_HEADER coff_header = (PIMAGE_FILE_HEADER)((BYTE*)pe_sign + sizeof(DWORD));
+    if((BYTE*)coff_header + sizeof(IMAGE_FILE_HEADER) > (BYTE*)file_ptr + *file_size)
+        return NULL;
+    return coff_header;
+}
