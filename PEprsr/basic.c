@@ -1,31 +1,27 @@
 #include "include.h"
 
-
-void print_err_message(int err_code){
-	switch (err_code) {
-	case ERR_NOT_OPEN:
-		printf("file not opened\n");
-		break;
-	case ERR_POS:
-		printf("error position file\n");
-		break;
-	case ERR_ALLOC:
-		printf("error allocation memory\n");
-		break;
-	case ERR_READ:
-		printf("error of read file\n");
-		break;
-	case ERR_SIZE:
-		printf("error of size file\n");
-		break;
+static const char* pe_err_str(int err_code) {
+	switch (err_code){
+	case PE_SUCCESS:		return "success";
+	case PE_ERR_NOT_OPEN:	return "file not opened";
+	case PE_ERR_POS:		return "error position file";
+	case PE_ERR_ALLOC:		return "error allocation memory";
+	case PE_ERR_READ:		return "error of read file";
+	case PE_ERR_SIZE:		return "error of size file";
+	default:				return "unknown error";
 	}
 }
 
-static void* cleanup(FILE* file, void* buffer, size_t* out_size, int err_code) {
+static void pe_print_error(int err_code){
+	if (err_code != PE_SUCCESS)
+		fprintf(stderr, "Error: %s\n", pe_err_str(err_code));
+}
+
+static void* pe_cleanup(FILE* file, void* buffer, size_t* out_size, int err_code) {
 	if (file) fclose(file);
 	if (buffer) free(buffer);
 	if (out_size) *out_size = 0;
-	print_err_message(err_code);
+	pe_print_error(err_code);
 	return NULL;
 }
 
@@ -34,31 +30,31 @@ void* read_file(const char* filename, size_t* out_size){
 		return NULL;
 	FILE* file = fopen(filename, "rb");
 	if (!file)
-		return cleanup(file, NULL, out_size, ERR_NOT_OPEN);
+		return pe_cleanup(file, NULL, out_size, PE_ERR_NOT_OPEN);
 	if (_fseeki64(file, 0, SEEK_END) != 0)
-		return cleanup(file, NULL, out_size, ERR_POS);
+		return pe_cleanup(file, NULL, out_size, PE_ERR_POS);
 
 	__int64 file_size = _ftelli64(file);
 	
 	if (file_size < 0)
-		return cleanup(file, NULL, out_size, ERR_POS);
+		return pe_cleanup(file, NULL, out_size, PE_ERR_POS);
 	
 	_fseeki64(file, 0, SEEK_SET);
 
 	if (file_size > SIZE_MAX)
-		return cleanup(file, NULL, out_size, ERR_SIZE);
+		return pe_cleanup(file, NULL, out_size, PE_ERR_SIZE);
 
 	void* buffer;
 	size_t buffer_size = (size_t)file_size;
 	buffer = (buffer_size == 0) ? malloc(1) : malloc(buffer_size);
 
 	if (!buffer)
-		return cleanup(file, NULL, out_size, ERR_ALLOC);
+		return pe_cleanup(file, NULL, out_size, PE_ERR_ALLOC);
 
 	size_t read_size = fread(buffer, 1, buffer_size, file);
 	
 	if (read_size != buffer_size)
-		return cleanup(file, buffer, out_size, ERR_READ);
+		return pe_cleanup(file, buffer, out_size, PE_ERR_READ);
 
 	fclose(file);
 	*out_size = buffer_size;
@@ -109,4 +105,35 @@ PIMAGE_OPTIONAL_HEADER get_optional_header(void* file_ptr, size_t* file_size, PI
 		opt->Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
 		return NULL;
 	return opt;
+}
+
+pe_ctx_t parse_file(const char* filename){
+	pe_ctx_t parsing_file = { 0 };
+	parsing_file.file_size = 0;
+	parsing_file.file_ptr = read_file(filename, &parsing_file.file_size);
+	if (parsing_file.file_ptr == NULL)
+		return parsing_file;
+	LONG lfanew = 0;
+	parsing_file.dos = get_dos_header(parsing_file.file_ptr, &parsing_file.file_size, &lfanew);
+	if (!parsing_file.dos || lfanew == 0)
+		return parsing_file; //dos file, return it, or not dos file, maybe .txt anyway ret this
+	parsing_file.coff = get_coff_header(parsing_file.file_ptr, &parsing_file.file_size, &lfanew);
+	if (parsing_file.coff != NULL)
+		parsing_file.opt = get_optional_header(parsing_file.file_ptr, &parsing_file.file_size, parsing_file.coff);
+	return parsing_file;
+}
+
+int free_parsing_file(pe_ctx_t* parsing_file){
+	parsing_file->base_address = NULL;
+	parsing_file->dos = NULL;
+	parsing_file->file_size = 0;
+	parsing_file->mapping = NULL;
+	parsing_file->coff = NULL;
+	parsing_file->opt = NULL;
+	parsing_file->sections = NULL;
+	if (parsing_file->file_ptr) {
+		free(parsing_file->file_ptr);
+		parsing_file->file_ptr = NULL;
+	}
+	return PE_SUCCESS;
 }
